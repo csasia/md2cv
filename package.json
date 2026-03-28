@@ -1,0 +1,9 @@
+{
+	"name": "md2cv",
+	"version": "1.0.0",
+	"dependencies": {
+		"gray-matter": "^4.0.3",
+		"marked": "^17.0.5",
+		"puppeteer": "^24.40.0"
+	}
+}

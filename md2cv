@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+import fs from "fs";
+import matter from "gray-matter";
+import { marked } from "marked";
+import puppeteer from "puppeteer";
+
+function processArgs() {
+	const args = process.argv.slice(2);
+
+	if (args.length < 1) {
+		console.error("Usage: md2cv <input.md> [output.pdf]");
+		process.exit(1);
+	}
+
+	const input = args[0];
+	let output = args[1] || input.replace(/\.[^/.]+$/, ".pdf");
+
+	if (!output.endsWith(".pdf")) {
+		output += ".pdf";
+	}
+
+	return { input, output };
+}
+
+async function generateCV({input, output}) {
+	// Read the file
+	const file = fs.readFileSync(input, "utf-8");
+
+	// Separate data (yaml) from content (markdown)
+	const { data, content } = matter(file);
+
+	// Convert Markdown to HTML
+	const bodyHtml = marked.parse(content);
+
+	// Inject into HTML + CSS template
+	const htmlContent = `
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <style>
+                body { font-family: 'Helvetica', Arial, sans-serif; line-height: 1.5; color: #333; }
+                h1, h2 { color: #2c3e50; margin-bottom: 0; }
+                header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #eee; }
+                .metadata { display: flex; justify-content: space-around; font-size: 0.9rem; color: #666; }
+                section { margin-bottom: 15px; }
+            </style>
+        </head>
+        <body>
+			<header>
+				<h1>${data.name}</h1>
+				<div class="metadata">
+					${data.role} <br> 
+					${data.address} | ${data.email}
+				</div>
+			</header>
+            <main>
+                ${bodyHtml}
+            </main>
+        </body>
+        </html>
+    `;
+
+	// Launch Puppeteer and generate PDF
+	const browser = await puppeteer.launch({ headless: true });
+	const page = await browser.newPage();
+
+	await page.setContent(htmlContent, { waitUntil: "networkidle0" });
+
+	await page.pdf({
+		path: normalizeOutput(output, input),
+		format: "A4",
+		printBackground: true,
+		margin: { top: "1cm", right: "1cm", bottom: "1cm", left: "1cm" },
+	});
+
+	await browser.close();
+	console.log("✅ CV successfully generated:", output);
+}
+
+// Replace input extension with .pdf; use output if provided.
+function normalizeOutput(output, input) {
+	if (!output) {
+		// default: same as input but with .pdf
+		return input.replace(/\.[^/.]+$/, ".pdf");
+	}
+	if (!output.endsWith(".pdf")) {
+		return `${output}.pdf`;
+	}
+	return output;
+}
+
+generateCV(processArgs());
